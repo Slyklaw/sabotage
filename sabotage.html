@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabotage</title>
+<style>
+  :root{
+    --bg:#111318;
+    --panel:#1b1f27;
+    --light:#3b4353;
+    --dark:#232a35;
+    --p1:#6abf69;   /* Player 1 piece color (green) */
+    --p1-hi:#3d8b4f; /* Player 1 accent */
+    --p2:#e05a5a;   /* Player 2 piece color (crimson) */
+    --p2-hi:#c44b4b; /* Player 2 accent */
+    --gold:#e8c14a;
+    --hl:#4f9e63;
+    --cell:min(calc((100vw - 2rem)/15), calc((100dvh - 130px)/7));
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:#d7dce4;
+    font-family:"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;align-items:center;
+    height:100dvh;overflow:hidden;user-select:none;
+  }
+
+  /* ---------- HUD ---------- */
+  header#hud{
+    width:100%;max-width:1000px;
+    display:flex;justify-content:space-between;align-items:center;
+    gap:1rem;padding:.6rem 1rem;flex:none;
+  }
+  .scorebox{
+    background:var(--panel);border:1px solid #2c3340;border-radius:.6rem;
+    padding:.4rem .9rem;display:flex;align-items:center;gap:.6rem;
+    font-weight:600;letter-spacing:.03em;
+  }
+  .scorebox .dot{width:.9rem;height:.9rem;border-radius:50%;border:2px solid #0006}
+  .scorebox.p1 .dot{background:var(--p1)}
+  .scorebox.p2 .dot{background:var(--p2)}
+  .scorebox .num{font-size:1.35rem}
+  #turn{
+    flex:1;text-align:center;font-size:clamp(.9rem,2.2vw,1.15rem);font-weight:700;
+  }
+  #turn.p1{color:var(--p1)} #turn.p2{color:var(--p2)}
+
+  /* ---------- Board ---------- */
+  main{flex:1;display:flex;align-items:center;justify-content:center;padding:.5rem;min-height:0}
+  #board{
+    display:grid;
+    grid-template-columns:repeat(15,var(--cell));
+    grid-template-rows:repeat(7,var(--cell));
+    border:3px solid #0b0d11;border-radius:.5rem;
+    box-shadow:0 10px 40px #000a;
+  }
+  .cell{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .cell.light{background:var(--light)}
+  .cell.dark{background:var(--dark)}
+  .cell.home1{background:linear-gradient(135deg,#1d3b1d,#3d8b4f66)} /* green tint */
+  .cell.home2{background:linear-gradient(135deg,#5a2424,#c44b4b66)} /* crimson tint */
+  .cell.hl::after{
+    content:"";position:absolute;width:38%;height:38%;border-radius:50%;
+    background:var(--hl);opacity:.85;box-shadow:0 0 8px var(--hl);
+  }
+  .cell.sel-hl{outline:3px solid var(--hl) inset}
+
+  /* ---------- Pieces ---------- */
+  .piece{
+    width:74%;height:74%;border-radius:50%;
+    border:3px solid #0c0e12;position:relative;
+    transition:transform .12s ease;
+  }
+  .piece.p1{background:radial-gradient(circle at 35% 30%,#fff8e6,var(--p1))}
+  .piece.p2{background:radial-gradient(circle at 35% 30%,#ff9b9b,var(--p2))}
+  .piece.crownpiece{outline:3px solid var(--gold);outline-offset:-3px}
+  .piece.sel{transform:scale(1.12);outline:3px solid var(--hl);outline-offset:-3px}
+  .crownbadge{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:calc(var(--cell)*.42);line-height:1;text-shadow:0 1px 2px #000;
+    pointer-events:none;
+  }
+  .crownbadge .q{color:#2b2b2b}
+
+  /* ---------- Crown piece on board ---------- */
+  .crownpiece-board{
+    width:74%;height:74%;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#ffe9a8,var(--gold));
+    border:3px solid #0c0e12;
+    display:flex;align-items:center;justify-content:center;
+    font-size:calc(var(--cell)*.45);
+  }
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed;bottom:.8rem;left:50%;transform:translateX(-50%);
+    background:var(--panel);border:1px solid #2c3340;border-radius:.6rem;
+    padding:.5rem 1rem;font-size:.95rem;opacity:0;transition:opacity .25s;pointer-events:none;
+  }
+  #toast.show{opacity:1}
+
+  /* ---------- Winner banner ---------- */
+  #overlay{
+    position:fixed;inset:0;background:#000a;backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;
+  }
+  #overlay.show{display:flex}
+  #banner{
+    background:var(--panel);border:1px solid #2c3340;border-radius:1rem;
+    padding:1.6rem 2.2rem;text-align:center;max-width:min(90vw,26rem);
+    box-shadow:0 20px 60px #000c;
+  }
+  #banner h1{font-size:clamp(1.3rem,4vw,2rem);margin-bottom:.4rem;color:var(--gold)}
+  #banner p{color:#aab2c0;margin-bottom:1.1rem}
+  #banner button{
+    background:var(--hl);color:#0d1014;border:none;border-radius:.6rem;
+    padding:.6rem 1.6rem;font-size:1.05rem;font-weight:700;cursor:pointer;
+  }
+  #banner button:hover{filter:brightness(1.15)}
+</style>
+</head>
+<body>
+
+<header id="hud">
+  <div class="scorebox p1"><span class="dot"></span>Player&nbsp;1 <span class="num" id="score1">4</span></div>
+  <div id="turn">Player 1's turn</div>
+  <div class="scorebox p2"><span class="dot"></span>Player&nbsp;2 <span class="num" id="score2">4</span></div>
+</header>
+
+<main><div id="board"></div></main>
+
+<div id="toast"></div>
+<div id="overlay"><div id="banner"></div></div>
+
+<script>
+"use strict";
+const COLS=15, ROWS=7;
+const HOMES={1:{c:3,r:3},2:{c:11,r:3}};
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+
+let pieces, turn, selected, over;
+
+function setup(){
+  pieces=[
+    {type:"piece",player:1,c:2,r:3,crown:false},
+    {type:"piece",player:1,c:3,r:2,crown:false},
+    {type:"piece",player:1,c:3,r:4,crown:false},
+    {type:"piece",player:1,c:4,r:3,crown:false},
+    {type:"piece",player:2,c:10,r:3,crown:false},
+    {type:"piece",player:2,c:11,r:2,crown:false},
+    {type:"piece",player:2,c:11,r:4,crown:false},
+    {type:"piece",player:2,c:12,r:3,crown:false},
+    {type:"crown",c:7,r:3}
+  ];
+  turn=1; selected=null; over=false;
+  document.getElementById("overlay").classList.remove("show");
+  render(); updateHUD();
+}
+
+function pieceAt(c,r){ return pieces.find(p=>p.c===c&&p.r===r)||null; }
+
+// N = number of player pieces in the piece's column (crown excluded)
+function distanceN(piece){
+  return pieces.filter(p=>p.type==="piece"&&p.c===piece.c).length;
+}
+
+function legalMoves(piece){
+  const N=distanceN(piece), out=[];
+  for(const [dc,dr] of DIRS){
+    const c=piece.c+dc*N, r=piece.r+dr*N;
+    if(c<0||c>=COLS||r<0||r>=ROWS) continue;
+    const t=pieceAt(c,r);
+    if(!t || t.type==="crown" || (t.type==="piece"&&t.player!==piece.player)) out.push({c,r});
+  }
+  return out;
+}
+
+function hasAnyMove(player){
+  return pieces.some(p=>p.type==="piece"&&p.player===player&&legalMoves(p).length>0);
+}
+
+function render(){
+  const board=document.getElementById("board");
+  board.innerHTML="";
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const cell=document.createElement("div");
+    cell.className="cell "+((c+r)%2===0?"light":"dark");
+    if(c===HOMES[1].c&&r===HOMES[1].r) cell.classList.add("home1");
+    if(c===HOMES[2].c&&r===HOMES[2].r) cell.classList.add("home2");
+    const p=pieceAt(c,r);
+    if(p){
+      if(p.type==="crown"){
+        const el=document.createElement("div");
+        el.className="crownpiece-board";
+        el.textContent="\u2655";
+        cell.appendChild(el);
+      }else{
+        const el=document.createElement("div");
+        el.className="piece p"+p.player+(p.crown?" crownpiece":"")+
+          (selected&&selected===p?" sel":"");
+        if(p.crown){
+          const b=document.createElement("span");
+          b.className="crownbadge";
+          b.innerHTML='<span class="q">\u2655</span>';
+          el.appendChild(b);
+        }
+        cell.appendChild(el);
+      }
+    }
+    cell.dataset.c=c; cell.dataset.r=r;
+    board.appendChild(cell);
+  }
+  if(selected){
+    for(const m of legalMoves(selected)){
+      const el=document.querySelector(`.cell[data-c="${m.c}"][data-r="${m.r}"]`);
+      if(el) el.classList.add("hl");
+    }
+  }
+}
+
+function updateHUD(msg){
+  document.getElementById("score1").textContent=pieces.filter(p=>p.type==="piece"&&p.player===1).length;
+  document.getElementById("score2").textContent=pieces.filter(p=>p.type==="piece"&&p.player===2).length;
+  const t=document.getElementById("turn");
+  t.textContent=`Player ${turn}'s turn`;
+  t.className="p"+turn;
+  if(msg) toast(msg);
+}
+
+function toast(msg){
+  const el=document.getElementById("toast");
+  el.textContent=msg; el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>el.classList.remove("show"),2200);
+}
+
+function endGame(text,sub){
+  over=true; selected=null; render();
+  document.getElementById("turn").textContent=text;
+  const banner=document.getElementById("banner");
+  banner.innerHTML=`<h1>${text}</h1><p>${sub}</p><button id="restart">Play Again</button>`;
+  document.getElementById("overlay").classList.add("show");
+  document.getElementById("restart").onclick=setup;
+}
+
+function doMove(piece,to){
+  const target=pieceAt(to.c,to.r);
+  if(target){
+    if(target.type==="crown"){
+      pieces.splice(pieces.indexOf(target),1);
+      piece.crown=true;                     // seize the Crown
+    }else{
+      pieces.splice(pieces.indexOf(target),1);
+      if(target.crown) piece.crown=true;    // capture the crown-carrier
+      toast(`Player ${turn} captures a piece!`);
+    }
+  }
+  piece.c=to.c; piece.r=to.r;
+  selected=null;
+
+  // Win check 1: crown-carrier lands on its OWN home
+  if(piece.crown && piece.c===HOMES[piece.player].c && piece.r===HOMES[piece.player].r){
+    endGame(`\u{1F451} Player ${piece.player} Wins!`,
+      "The Crown has been carried home. Glory and panache!");
+    updateHUD(); return;
+  }
+  // Win check 2: elimination
+  const opp=3-piece.player;
+  if(!pieces.some(p=>p.type==="piece"&&p.player===opp)){
+    endGame(`\u{1F451} Player ${piece.player} Wins!`,
+      "Every enemy piece has been eliminated. Total victory!");
+    updateHUD(); return;
+  }
+  nextTurn();
+}
+
+function nextTurn(){
+  turn=3-turn;
+  if(!hasAnyMove(turn)){
+    toast(`Player ${turn} has no legal moves \u2014 turn passes`);
+    if(!hasAnyMove(3-turn)){
+      endGame("\u{1F91D} Stalemate!", "Neither player can move. The board rests.");
+      updateHUD(); return;
+    }
+    turn=3-turn;
+  }
+  render(); updateHUD();
+}
+
+document.getElementById("board").addEventListener("click",e=>{
+  if(over) return;
+  const cell=e.target.closest(".cell");
+  if(!cell) return;
+  const c=+cell.dataset.c, r=+cell.dataset.r;
+  const p=pieceAt(c,r);
+  if(selected){
+    const legal=legalMoves(selected);
+    const hit=legal.find(m=>m.c===c&&m.r===r);
+    if(hit){ doMove(selected,hit); return; }
+    if(p&&p.type==="piece"&&p.player===turn){ selected=p; render(); return; }
+    selected=null; render(); return;
+  }
+  if(p&&p.type==="piece"&&p.player===turn){ selected=p; render(); return; }
+});
+
+setup();
+</script>
+</body>
+</html>
